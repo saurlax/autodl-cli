@@ -8,12 +8,12 @@
 **Manage AutoDL GPU instances from your terminal.**
 
 AutoDL CLI is an open-source, unofficial client for AutoDL's Common and Container
-Instance Pro APIs. It brings account billing, instance lifecycle operations,
+Instance Pro APIs, with experimental console-API support for ordinary containers. It brings account billing, instance lifecycle operations,
 private images, and storage switching into a single `autodl` command, with readable
 terminal output and JSON responses for scripts.
 
 > **Project scope:** Supports the documented Common and Container Instance Pro
-> endpoints listed below. Application instances, elastic deployments, SSH
+> endpoints listed below, plus experimental ordinary container management. Application instances, elastic deployments, SSH
 > execution, and a TUI are outside the current scope. This project is independent
 > of AutoDL and is not affiliated with or endorsed by the platform.
 
@@ -21,6 +21,7 @@ terminal output and JSON responses for scripts.
 
 - **Inspect your account.** Read balances, vouchers, and lifetime spending.
 - **Manage Pro instances.** List, inspect, create, start, stop, and release GPU instances.
+- **Manage ordinary containers (experimental).** Use a separate web login token to list, inspect, start, stop, and release existing non-Pro containers.
 - **Reuse environments.** Save private images, check their preparation status, and switch storage types.
 - **Automate workflows.** Use JSON output, shell completion, explicit exit codes, and request previews without credentials or network access.
 
@@ -141,11 +142,37 @@ and its data, stop it first, then run `autodl instance release INSTANCE_ID --yes
 | `image save INSTANCE_ID --name NAME` | Save a private image |
 | `image list` | Paginated private images and save status |
 | `storage mount --data-center CODE --type TYPE` | Switch exclusive NFS / ordinary storage |
-| `config set-token` | Save a developer token |
+| `config set-token` | Save token in system keyring (hidden terminal input) |
+| `container list/get/status/start/stop/release` | Experimental management of ordinary containers |
+| `config set-web-token` | Save a separate web login token for ordinary containers |
 | `completion bash\|zsh\|fish\|powershell` | Generate shell completion |
 
 Missing arguments, required flags, invalid values, and unknown flags print the
 relevant command's complete help.
+
+### Ordinary containers (experimental)
+
+Use `container` for existing ordinary (non-Pro) containers; `instance` continues to use the official Pro API. Ordinary containers use the undocumented website endpoints at `https://www.autodl.com/api/v1/instance`, with a **web login token**, rather than a developer token. These endpoints were inspected in the console's public JavaScript on 2026-10-20. A live authenticated list request succeeded on that date, returning zero instances; snapshot, status, startup, shutdown, and release remain unverified against a live instance. Website updates can break this integration.
+
+While logged into the AutoDL console, obtain your own web token from the browser's developer tools: Application → Local Storage → `https://www.autodl.com` → `token`, or the Authorization header of an instance-list request in Network. Treat it as a password. Save it at the hidden prompt:
+
+```sh
+autodl config set-web-token
+autodl container list
+autodl container get YOUR_INSTANCE_ID
+autodl container status YOUR_INSTANCE_ID
+autodl container start YOUR_INSTANCE_ID --dry-run
+autodl container start YOUR_INSTANCE_ID
+autodl container start YOUR_INSTANCE_ID --mode non_gpu
+autodl container stop YOUR_INSTANCE_ID
+autodl container release YOUR_INSTANCE_ID --yes
+```
+
+Web credential precedence is `--web-token` → `AUTODL_WEB_TOKEN` → system keyring (`autodl-cli` / `web-token`). Developer credentials are never used automatically for these requests. An explicit `--config PATH` instead selects a plaintext token file; use a dedicated path for web credentials when saving and reading. The default origin for `container` is `https://www.autodl.com`; an explicit `--base-url` overrides it. GET snapshots use URL query parameters, while Pro GET requests retain their documented JSON bodies.
+
+Implementation evidence from the current official console: [endpoint wrappers](https://www.autodl.com/assets/instance.4daa8be5.js), [list and GPU startup requests](https://www.autodl.com/assets/index.281e0b4a.js), and [no-GPU startup request](https://www.autodl.com/assets/utils.f383bbcc.js). These versioned assets may disappear after a console release.
+
+`container get` and raw `container list --json` can include connection secrets. `container status`, including `--json`, exposes only the status in `data`. GPU startup is the default; `--mode non_gpu` requests the console's no-GPU mode, subject to account and billing restrictions. Creation and image management remain Pro-only. Authentication failures do not open a browser, retry, or change saved credentials; if your web login expires, replace its saved token.
 
 ## Automation
 

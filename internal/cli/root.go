@@ -26,6 +26,8 @@ func invalid(format string, args ...any) error { return usageError{fmt.Errorf(fo
 
 type options struct {
 	store                      config.SecretStore
+	webStore                   config.SecretStore
+	webToken                   string
 	token, baseURL, configPath string
 	timeout                    time.Duration
 	json, dryRun               bool
@@ -64,9 +66,9 @@ func New(version string) *cobra.Command {
 }
 
 func newRoot(version string, store config.SecretStore) *cobra.Command {
-	o := &options{store: store}
+	o := &options{store: store, webStore: config.WebStore{}}
 	root := group("autodl", "Manage AutoDL GPU instances from your terminal.",
-		"An unofficial client for AutoDL's Common and Container Instance Pro APIs.\nUse a developer token from the AutoDL console. Pro APIs require identity verification.\nRun a command group without a subcommand to see its available operations.")
+		"An unofficial client for AutoDL's Common and Container Instance Pro APIs.\nUse a developer token from the AutoDL console. Pro APIs require identity verification.\nThe experimental 'container' group manages ordinary containers with a separate web login token.\nRun a command group without a subcommand to see its available operations.")
 	root.Version = version
 	root.SilenceErrors = true
 	root.SilenceUsage = true
@@ -147,7 +149,7 @@ func newRoot(version string, store config.SecretStore) *cobra.Command {
 	_ = mount.MarkFlagRequired("data-center")
 	_ = mount.MarkFlagRequired("type")
 	storage.AddCommand(mount)
-	root.AddCommand(account, instance, image, storage, o.configCommand())
+	root.AddCommand(account, instance, image, storage, o.containerCommand(), o.configCommand())
 	return root
 }
 
@@ -185,19 +187,49 @@ func (o *options) command(use, short, long, example string, n int, request reque
 		if err != nil {
 			return err
 		}
+		web := cmd.Annotations["web-api"] == "true"
+		baseURL := o.baseURL
+		if web && !cmd.Flags().Changed("base-url") {
+			baseURL = "https://www.autodl.com"
+		}
 		if err = o.validate(); err != nil {
 			return err
 		}
 		if o.dryRun {
-			return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"method": method, "url": strings.TrimRight(o.baseURL, "/") + path, "body": body})
+			u := strings.TrimRight(baseURL, "/") + path
+			if web && method == "GET" {
+				u += "?" + webQuery(body).Encode()
+				body = nil
+			}
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"method": method, "url": u, "body": body})
 		}
-		token, err := o.resolveToken()
+		var token string
+		if web {
+			token, err = o.resolveWebToken()
+		} else {
+			token, err = o.resolveToken()
+		}
 		if err != nil {
 			return err
 		}
-		resp, err := api.New(o.baseURL, token, o.timeout).Call(cmd.Context(), method, path, body)
+		client := api.New(baseURL, token, o.timeout)
+		var resp *api.Response
+		if web && method == "GET" {
+			resp, err = client.Get(cmd.Context(), path, webQuery(body))
+		} else {
+			resp, err = client.Call(cmd.Context(), method, path, body)
+		}
 		if err != nil {
+			if web {
+				return fmt.Errorf("console API: %w (requires a valid web login token; developer tokens are not supported)", err)
+			}
 			return err
+		}
+		if web && cmd.Name() == "status" {
+			return renderWebStatus(cmd.OutOrStdout(), resp, o.json)
+		}
+		if web && cmd.Name() == "list" {
+			path += "/list"
 		}
 		return o.render(cmd.OutOrStdout(), path, resp)
 	}
@@ -258,6 +290,16 @@ func (o *options) resolveToken() (string, error) {
 
 func (o *options) configCommand() *cobra.Command {
 	cmd := group("config", "Manage local credentials.", "Store a developer token in the system keyring: Windows Credential Manager, macOS Keychain, or Linux Secret Service.\nToken precedence: --token, AUTODL_TOKEN, then system keyring (or an explicit --config file).\nKeyring failures never fall back to plaintext storage.")
+	cmd.AddCommand(o.tokenCommand(false), o.tokenCommand(true))
+	return cmd
+}
+
+func (o *options) tokenCommand(web bool) *cobra.Command {
+	store := o.store
+	account, label := config.KeyringUser, "Developer token"
+	if web {
+		store, account, label = o.webStore, "web-token", "Web login token"
+	}
 	set := &cobra.Command{Use: "set-token", Short: "Securely save a developer token in the system keyring.", Long: "Prompt for a token without echo when run in a terminal; otherwise read standard input until EOF.\nStore it in the system keyring as service autodl-cli, account developer-token.\nAn explicit --config path opts into plaintext file storage instead. The token is not validated against the API.", Example: "autodl config set-token", Args: exactArgs(0), RunE: func(cmd *cobra.Command, _ []string) error {
 		if o.dryRun {
 			return invalid("--dry-run is only supported for API commands")
@@ -265,7 +307,7 @@ func (o *options) configCommand() *cobra.Command {
 		var b []byte
 		var err error
 		if f, ok := cmd.InOrStdin().(*os.File); ok && term.IsTerminal(int(f.Fd())) {
-			fmt.Fprint(cmd.ErrOrStderr(), "Developer token (hidden): ")
+			fmt.Fprint(cmd.ErrOrStderr(), label+" (hidden): ")
 			b, err = term.ReadPassword(int(f.Fd()))
 			fmt.Fprintln(cmd.ErrOrStderr())
 		} else {
@@ -279,10 +321,10 @@ func (o *options) configCommand() *cobra.Command {
 			return invalid("provide one nonempty token (maximum 16 KiB) on standard input")
 		}
 		if o.configPath == "" {
-			if err = o.store.Set(t); err != nil {
+			if err = store.Set(t); err != nil {
 				return fmt.Errorf("cannot save token in system keyring; no plaintext file was written")
 			}
-			_, err = fmt.Fprintln(cmd.OutOrStdout(), "Token saved in system keyring (service: autodl-cli, account: developer-token).")
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Token saved in system keyring (service: autodl-cli, account: %s).\n", account)
 			return err
 		}
 		path, err := o.path()
@@ -295,8 +337,13 @@ func (o *options) configCommand() *cobra.Command {
 		_, err = fmt.Fprintln(cmd.OutOrStdout(), "Token saved to", path)
 		return err
 	}}
-	cmd.AddCommand(set)
-	return cmd
+	if web {
+		set.Use = "set-web-token"
+		set.Short = "Securely save a web login token for ordinary containers."
+		set.Long = "Read a web login token with hidden terminal input, or from redirected stdin.\nStore it separately as service autodl-cli, account web-token.\nAn explicit --config path opts into plaintext storage. The token is not validated."
+		set.Example = "autodl config set-web-token"
+	}
+	return set
 }
 
 func (o *options) listCommand(use, short, path string) *cobra.Command {
@@ -400,7 +447,11 @@ func (o *options) render(out io.Writer, path string, resp *api.Response) error {
 			if image {
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", val(row, "image_uuid"), val(row, "name"), val(row, "status"), val(row, "image_size"))
 			} else {
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", val(row, "uuid"), val(row, "name"), val(row, "status"), val(row, "gpu_spec_uuid"), val(row, "req_gpu_amount"), val(row, "region_name"))
+				gpuKey := "gpu_spec_uuid"
+				if strings.HasPrefix(path, "/api/v1/instance") {
+					gpuKey = "snapshot_gpu_alias_name"
+				}
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", val(row, "uuid"), val(row, "name"), val(row, "status"), val(row, gpuKey), val(row, "req_gpu_amount"), val(row, "region_name"))
 			}
 		}
 		if err := tw.Flush(); err != nil {

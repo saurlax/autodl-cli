@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -38,7 +39,16 @@ func (c *Client) Call(ctx context.Context, method, path string, body any) (*Resp
 	if err != nil {
 		return nil, fmt.Errorf("encode request: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, bytes.NewReader(encoded))
+	return c.call(ctx, method, path, bytes.NewReader(encoded))
+}
+
+// Get uses query parameters for the console API; developer API GETs use Call.
+func (c *Client) Get(ctx context.Context, path string, query url.Values) (*Response, error) {
+	return c.call(ctx, http.MethodGet, path+"?"+query.Encode(), nil)
+}
+
+func (c *Client) call(ctx context.Context, method, path string, body io.Reader) (*Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, body)
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
 	}

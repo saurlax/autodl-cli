@@ -15,12 +15,26 @@ For local persistence, run:
 autodl config set-token
 ```
 
-In a terminal this prompts for a token with input hidden; paste it and press Enter. With redirected stdin it reads until EOF. It saves the token without printing or verifying it.
+At the hidden terminal prompt, paste the token and press Enter. With redirected
+stdin, the command reads until EOF. A successful save confirms storage without
+printing the token. Use `autodl account balance` to verify the token.
 
-The default store is the **system keyring**: Windows Credential Manager, macOS Keychain, or Linux Secret Service (D-Bus, with an unlocked `login` collection). Credentials use service `autodl-cli` and account `developer-token`. No token is written to a config file. Keyring errors never silently fall back to plaintext; on headless servers use `AUTODL_TOKEN` or explicitly opt into a credential file with `--config PATH`.
+The default store is the **system keyring** (Windows Credential Manager, macOS
+Keychain, or Linux Secret Service via D-Bus with an unlocked `login`
+collection). Credentials use service `autodl-cli` and account
+`developer-token`. If the keyring is unavailable, set `AUTODL_TOKEN` for the
+process or explicitly select a plaintext file with `--config PATH`.
 
-Token precedence: `--token` → `AUTODL_TOKEN` → system keyring. An explicit `--config PATH` selects a plaintext file instead of the keyring. `autodl config set-token --config PATH` writes that file; new files have mode `0600` on Unix and inherit the user's directory ACLs on Windows.
+The CLI checks `--token`, then `AUTODL_TOKEN`, then the configured store. With
+`--config PATH`, the store is that plaintext file. Write it with
+`autodl config set-token --config PATH`. New files have mode `0600` on Unix and
+inherit the user's directory ACLs on Windows.
 
-Upgrading from v0.1.0: the old default plaintext file is no longer read automatically. Run `config set-token` again to save your token in the keyring, then remove the old file after verifying access. Alternatively, explicitly select the old file with `--config`: Linux `$XDG_CONFIG_HOME/autodl/config.json` or `~/.config/autodl/config.json`, macOS `~/Library/Application Support/autodl/config.json`, Windows `%AppData%\autodl\config.json`.
+When upgrading from v0.1.0, run `autodl config set-token` to save your token in
+the keyring. Verify access before removing the old file. To keep using the old
+file, pass its path with `--config`. The v0.1.0 defaults were
+`$XDG_CONFIG_HOME/autodl/config.json` or `~/.config/autodl/config.json` on Linux,
+`~/Library/Application Support/autodl/config.json` on macOS, and
+`%AppData%\autodl\config.json` on Windows.
 
 [Back to the README](../README.md).

@@ -7,15 +7,10 @@
 
 **Manage AutoDL GPU instances from your terminal.**
 
-AutoDL CLI is an open-source, unofficial client for AutoDL's Common and Container
-Instance Pro APIs, with experimental console-API support for ordinary containers. It brings account billing, instance lifecycle operations,
-private images, and storage switching into a single `autodl` command, with readable
-terminal output and JSON responses for scripts.
-
-> **Project scope:** Supports the documented Common and Container Instance Pro
-> endpoints listed below, plus experimental ordinary container management. Application instances, elastic deployments, SSH
-> execution, and a TUI are outside the current scope. This project is independent
-> of AutoDL and is not affiliated with or endorsed by the platform.
+AutoDL CLI is an independent, open-source client for AutoDL's Common and
+Container Instance Pro APIs. The `autodl` command handles account billing,
+instance lifecycle operations, private images, and storage switching, with
+readable terminal output and JSON responses for scripts.
 
 ## What you can do
 
@@ -60,8 +55,11 @@ autodl instance list
 autodl image list
 ```
 
-The token is stored in the system keyring: Windows Credential Manager, macOS
-Keychain, or Linux Secret Service. Headless environments can use `AUTODL_TOKEN`:
+### Configuration
+
+The CLI stores saved tokens in the system keyring (Windows Credential Manager,
+macOS Keychain, or Linux Secret Service). On headless systems, set
+`AUTODL_TOKEN` for the process:
 
 ```sh
 export AUTODL_TOKEN='your-developer-token'
@@ -69,10 +67,9 @@ autodl instance list --json
 ```
 
 In PowerShell, use `$env:AUTODL_TOKEN = 'your-developer-token'`. Token precedence is
-`--token` → `AUTODL_TOKEN` → system keyring. An explicit `--config PATH` selects a
-plaintext credential file instead of the keyring; keyring errors never silently
-fall back to plaintext. See the [authentication guide](docs/authentication.md) for
-storage requirements, file permissions, and migration from v0.1.0.
+`--token` → `AUTODL_TOKEN` → system keyring. Plaintext file storage requires an
+explicit `--config PATH`. See the [authentication guide](docs/authentication.md)
+for storage requirements, file permissions, and migration from v0.1.0.
 
 ## Use
 
@@ -104,12 +101,12 @@ autodl instance create \
   --dry-run
 ```
 
-GPU, image, and region values are examples; select current IDs from the
+Select current GPU, image, and region IDs from the
 [official API appendix](https://www.autodl.com/docs/instance_pro_api/).
-Creation requires `--gpu-spec`, `--image`, and `--cuda-min`. CUDA uses integer
-encoding: `113` means 11.3 and `118` means 11.8. GPU count defaults to 1 (range
-1–4); `--disk-gb` defaults to 0 (range 0–500). Omit regions to let AutoDL choose.
-IDs are passed through so new offerings do not require a CLI update.
+Creation requires `--gpu-spec`, `--image`, and `--cuda-min`. Use `113` for CUDA
+11.3 or `118` for CUDA 11.8. GPU count defaults to 1 (range 1–4).
+`--disk-gb` defaults to 0 (range 0–500). Omit regions to let AutoDL choose.
+The CLI passes IDs through to AutoDL, so new IDs work with the current CLI.
 
 Removing `--dry-run` **creates and boots a pay-as-you-go instance**. Other API
 commands also send requests immediately unless `--dry-run` is supplied:
@@ -123,9 +120,9 @@ autodl storage mount --data-center westDC2 --type exclusive
 autodl storage mount --data-center westDC2 --type ordinary
 ```
 
-Only pay-as-you-go creation and GPU-mode startup are supported. A startup command
-failure does not automatically stop billing. To permanently delete an instance
-and its data, stop it first, then run `autodl instance release INSTANCE_ID --yes`.
+Pro creation uses pay-as-you-go billing and Pro startup uses GPU mode. Billing
+continues if a startup command fails. To permanently delete an instance and its
+data, stop it first, then run `autodl instance release INSTANCE_ID --yes`.
 
 ### Command reference
 
@@ -152,9 +149,17 @@ relevant command's complete help.
 
 ### Ordinary containers (experimental)
 
-Use `container` for existing ordinary (non-Pro) containers; `instance` continues to use the official Pro API. Ordinary containers use the undocumented website endpoints at `https://www.autodl.com/api/v1/instance`, with a **web login token**, rather than a developer token. These endpoints were inspected in the console's public JavaScript on 2026-10-20. A live authenticated list request succeeded on that date, returning zero instances; snapshot, status, startup, shutdown, and release remain unverified against a live instance. Website updates can break this integration.
+Use `container` to manage existing ordinary containers through the undocumented
+console endpoints at `https://www.autodl.com/api/v1/instance`. These commands
+require a **web login token**. Console updates can change the endpoints. Live
+verification covers an authenticated list request with zero instances on
+2026-10-20. Snapshot, status, startup, shutdown, and release still need live
+verification.
 
-While logged into the AutoDL console, obtain your own web token from the browser's developer tools: Application → Local Storage → `https://www.autodl.com` → `token`, or the Authorization header of an instance-list request in Network. Treat it as a password. Save it at the hidden prompt:
+While logged into the AutoDL console, use your browser's developer tools to read
+your token from Application → Local Storage → `https://www.autodl.com` →
+`token`, or from the Authorization header of an instance-list request in
+Network. Treat the token as a password and save it at the hidden prompt:
 
 ```sh
 autodl config set-web-token
@@ -168,11 +173,19 @@ autodl container stop YOUR_INSTANCE_ID
 autodl container release YOUR_INSTANCE_ID --yes
 ```
 
-Web credential precedence is `--web-token` → `AUTODL_WEB_TOKEN` → system keyring (`autodl-cli` / `web-token`). Developer credentials are never used automatically for these requests. An explicit `--config PATH` instead selects a plaintext token file; use a dedicated path for web credentials when saving and reading. The default origin for `container` is `https://www.autodl.com`; an explicit `--base-url` overrides it. GET snapshots use URL query parameters, while Pro GET requests retain their documented JSON bodies.
+Web credential precedence is `--web-token` → `AUTODL_WEB_TOKEN` → system keyring
+(`autodl-cli` / `web-token`). With `--config PATH`, use a dedicated plaintext
+file for saving and reading web credentials. The default origin for `container`
+is `https://www.autodl.com`, with `--base-url` available as an override.
+Ordinary container GET requests use URL query parameters for instance IDs.
 
-Implementation evidence from the current official console: [endpoint wrappers](https://www.autodl.com/assets/instance.4daa8be5.js), [list and GPU startup requests](https://www.autodl.com/assets/index.281e0b4a.js), and [no-GPU startup request](https://www.autodl.com/assets/utils.f383bbcc.js). These versioned assets may disappear after a console release.
-
-`container get` and raw `container list --json` can include connection secrets. `container status`, including `--json`, exposes only the status in `data`. GPU startup is the default; `--mode non_gpu` requests the console's no-GPU mode, subject to account and billing restrictions. Creation and image management remain Pro-only. Authentication failures do not open a browser, retry, or change saved credentials; if your web login expires, replace its saved token.
+`container get` and `container list --json` can include connection secrets.
+`container status --json` exposes only the status in `data`. GPU startup is the
+default. Use `--mode non_gpu` to request the console's no-GPU mode, subject to
+account and billing restrictions. Creation and image management use the Pro API.
+The CLI reports authentication failures in the terminal and leaves saved
+credentials in place. If your web login expires, replace the saved token with
+`autodl config set-web-token`.
 
 ## Automation
 
@@ -219,9 +232,8 @@ go test -race ./...
 go mod verify
 ```
 
-Tests use local HTTP servers, fake credential stores, and temporary files; no
-real token, desktop keyring session, or GPU is needed. CI runs on Linux, macOS,
-and Windows and packages all six release targets. See the
+Tests use local HTTP servers, fake credential stores, and temporary files. CI
+runs on Linux, macOS, and Windows and packages all six release targets. See the
 [development and release guide](docs/development.md) for packaging, validation
 coverage, and read-only acceptance checks.
 
@@ -234,17 +246,18 @@ sanitized error output; remove developer tokens and instance connection credenti
 Discuss new API coverage before implementing it, and keep changes aligned with
 the official contract. Run the development checks above before submitting a pull request.
 
-## API sources and acknowledgments
+## Technical references and acknowledgments
 
 The API contract follows AutoDL's [Common API](https://www.autodl.com/docs/common_api/)
 and [Container Instance Pro API](https://www.autodl.com/docs/instance_pro_api/),
-reviewed on 2026-10-04. Snapshot and status endpoints deliberately send a JSON body
-with GET, following that contract. Common API's standalone “save image” heading
-has no callable endpoint; private-image saving uses the documented Pro endpoint.
+documentation. Pro snapshot and status requests send JSON bodies with GET.
+Private-image saving uses the Pro endpoint. The
+[ordinary container implementation](internal/cli/container.go) follows the
+[console requests identified on 2026-10-20](https://github.com/saurlax/autodl-cli/blob/4fc52ea4e68d2ab4f83478221696b8df7729e0ae/README.md#ordinary-containers-experimental).
 
 Command design was informed by [Minato-Aqukin/AutoDL-cli](https://github.com/Minato-Aqukin/AutoDL-cli)
-and [Raymond1800/autodl-cli](https://github.com/Raymond1800/autodl-cli). This is an
-independent Go implementation, built with [Cobra](https://github.com/spf13/cobra).
+and [Raymond1800/autodl-cli](https://github.com/Raymond1800/autodl-cli). The CLI
+uses [Cobra](https://github.com/spf13/cobra).
 
 ## License
 

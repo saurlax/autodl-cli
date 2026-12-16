@@ -1,6 +1,6 @@
 # AutoDL CLI
 
-[![CI](https://github.com/saurlax/autodl-cli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/saurlax/autodl-cli/actions/workflows/ci.yml)
+[![Build](https://github.com/saurlax/autodl-cli/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/saurlax/autodl-cli/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/saurlax/autodl-cli)](https://github.com/saurlax/autodl-cli/releases)
 [![Go](https://img.shields.io/badge/go-1.26%2B-00ADD8)](go.mod)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
@@ -232,10 +232,10 @@ go test -race ./...
 go mod verify
 ```
 
-Tests use local HTTP servers, fake credential stores, and temporary files. CI
-runs on Linux, macOS, and Windows and packages all six release targets. See the
-[development and release guide](docs/development.md) for packaging, validation
-coverage, and read-only acceptance checks.
+Tests use local HTTP servers, fake credential stores, and temporary files. The
+Build workflow runs the checks and builds all packages on Linux, macOS, and
+Windows. See the [development and packaging guide](docs/development.md) for
+validation coverage, packaging, and read-only acceptance checks.
 
 ## Contribute
 

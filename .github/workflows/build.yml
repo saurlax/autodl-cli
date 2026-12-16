@@ -1,18 +1,20 @@
-name: Reusable test and build
+name: Build
 
 on:
-  workflow_call:
-    inputs:
-      version:
-        description: Version embedded in binaries
-        required: true
-        type: string
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  build:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
@@ -28,21 +30,4 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go mod verify
-  build:
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-      - name: Package all supported platforms
-        env:
-          VERSION: ${{ inputs.version }}
-        run: go run ./scripts/package -version "$VERSION"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-assets
-          path: dist/*
-          if-no-files-found: error
-          retention-days: 14
+      - run: go build ./...

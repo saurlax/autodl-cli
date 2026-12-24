@@ -1,0 +1,29 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Package release binaries
+        run: go run ./scripts/package -version "$TAG" -out "$RUNNER_TEMP/dist"
+      - name: Verify release archives
+        working-directory: ${{ runner.temp }}/dist
+        run: sha256sum --check checksums.txt
+      - name: Upload assets to the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP"/dist/*

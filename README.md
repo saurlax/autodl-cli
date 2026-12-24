@@ -1,7 +1,6 @@
 # AutoDL CLI
 
 [![Build](https://github.com/saurlax/autodl-cli/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/saurlax/autodl-cli/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/saurlax/autodl-cli)](https://github.com/saurlax/autodl-cli/releases)
 [![Go](https://img.shields.io/badge/go-1.26%2B-00ADD8)](go.mod)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -22,24 +21,12 @@ readable terminal output and JSON responses for scripts.
 
 ## Install
 
-Download an archive from [GitHub Releases](https://github.com/saurlax/autodl-cli/releases),
-verify it against `checksums.txt`, extract it, and put `autodl` (`autodl.exe` on
-Windows) on your `PATH`. Archives contain a statically built binary, the README,
-and the license.
-
-| Operating system | Architectures |
-| --- | --- |
-| Linux | amd64, arm64 |
-| macOS | amd64, arm64 |
-| Windows | amd64, arm64 |
-
-With **Go 1.26 or later**, you can also install from source:
+Use Go 1.26 or later and add your Go binary directory to `PATH`.
 
 ```sh
 go install github.com/saurlax/autodl-cli/cmd/autodl@latest
+autodl --help
 ```
-
-Ensure your Go binary directory is on `PATH`, then run `autodl --version`.
 
 ## Quick start
 
